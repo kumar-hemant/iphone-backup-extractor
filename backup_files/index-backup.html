@@ -1,0 +1,1100 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1.0" />
+    <title>iPhone Backup — Batch ZIP Extractor</title>
+    <meta name="description"
+        content="Extract photos and videos from iPhone backups and download them as ZIP files. 100% local." />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.31.0/dist/tabler-icons.min.css" />
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/sql.js@1.14.0/dist/sql-wasm.js"></script>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0
+        }
+
+        :root {
+            --bg: #0d0d0d;
+            --bg2: #161616;
+            --bg3: #1e1e1e;
+            --border: #2a2a2a;
+            --border2: #333;
+            --text: #f0f0f0;
+            --text2: #888;
+            --text3: #555;
+            --accent: #378ADD;
+            --accent-dim: rgba(55, 138, 221, .15);
+            --green: #3fb950;
+            --radius: 12px;
+            --radius-sm: 8px;
+        }
+
+        body {
+            background: var(--bg);
+            color: var(--text);
+            font-family: 'Inter', sans-serif;
+            min-height: 100vh
+        }
+
+        #app {
+            max-width: 1100px;
+            margin: 0 auto;
+            padding: 2rem 1.5rem
+        }
+
+        /* Landing */
+        #landing {
+            text-align: center;
+            padding: 4rem 1rem
+        }
+
+        #landing h1 {
+            font-size: 26px;
+            font-weight: 600;
+            margin-bottom: 10px;
+            letter-spacing: -.3px
+        }
+
+        #landing h1 i {
+            vertical-align: -4px;
+            margin-right: 8px;
+            color: var(--accent)
+        }
+
+        #landing p {
+            font-size: 14px;
+            color: var(--text2);
+            line-height: 1.7;
+            max-width: 500px;
+            margin: 0 auto 2rem
+        }
+
+        .pills {
+            display: flex;
+            gap: 8px;
+            justify-content: center;
+            flex-wrap: wrap;
+            margin-bottom: 2rem
+        }
+
+        .pill {
+            font-size: 12px;
+            padding: 4px 12px;
+            border-radius: 20px;
+            background: var(--bg2);
+            border: 1px solid var(--border);
+            color: var(--text2);
+            display: flex;
+            align-items: center;
+            gap: 5px
+        }
+
+        .pill i {
+            color: var(--green);
+            font-size: 13px
+        }
+
+        #pick-btn {
+            font-size: 14px;
+            padding: 11px 28px;
+            border-radius: var(--radius-sm);
+            border: 1px solid var(--border2);
+            background: var(--bg2);
+            color: var(--text);
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            transition: background .15s, border-color .15s
+        }
+
+        #pick-btn:hover {
+            background: var(--bg3);
+            border-color: var(--accent)
+        }
+
+        #status {
+            font-size: 13px;
+            color: var(--text2);
+            margin-top: 1rem;
+            min-height: 20px
+        }
+
+        #prog-wrap {
+            width: 340px;
+            margin: 12px auto 0;
+            background: var(--bg2);
+            border-radius: 20px;
+            height: 6px;
+            display: none
+        }
+
+        #prog-bar {
+            height: 6px;
+            border-radius: 20px;
+            background: var(--accent);
+            width: 0%;
+            transition: width .2s
+        }
+
+        #prog-label {
+            font-size: 12px;
+            color: var(--text2);
+            margin-top: 6px;
+            text-align: center
+        }
+
+        /* Browser */
+        #browser {
+            display: none
+        }
+
+        .summary-bar {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+            gap: 10px;
+            margin-bottom: 1.5rem
+        }
+
+        .stat-card {
+            background: var(--bg2);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            padding: 12px 16px
+        }
+
+        .stat-label {
+            font-size: 11px;
+            color: var(--text2);
+            margin-bottom: 4px;
+            text-transform: uppercase;
+            letter-spacing: .5px
+        }
+
+        .stat-val {
+            font-size: 22px;
+            font-weight: 600
+        }
+
+        /* Tabs */
+        #tab-bar {
+            display: flex;
+            gap: 2px;
+            margin-bottom: 1.25rem;
+            border-bottom: 1px solid var(--border)
+        }
+
+        .tab-btn {
+            font-size: 13px;
+            padding: 7px 16px;
+            border: none;
+            background: none;
+            cursor: pointer;
+            color: var(--text2);
+            border-bottom: 2px solid transparent;
+            margin-bottom: -1px;
+            transition: color .15s, border-color .15s;
+            display: flex;
+            align-items: center;
+            gap: 6px
+        }
+
+        .tab-btn:hover {
+            color: var(--text)
+        }
+
+        .tab-btn.active {
+            color: var(--accent);
+            border-bottom-color: var(--accent);
+            font-weight: 500
+        }
+
+        .tab-badge {
+            font-size: 11px;
+            padding: 1px 7px;
+            border-radius: 20px;
+            background: var(--bg2);
+            color: var(--text2)
+        }
+
+        .tab-btn.active .tab-badge {
+            background: var(--accent-dim);
+            color: var(--accent)
+        }
+
+        /* Toolbar */
+        #toolbar {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 1rem;
+            flex-wrap: wrap
+        }
+
+        #toolbar h2 {
+            font-size: 15px;
+            font-weight: 500;
+            flex: 1;
+            min-width: 140px
+        }
+
+        .action-btn {
+            font-size: 13px;
+            padding: 7px 16px;
+            border-radius: var(--radius-sm);
+            border: 1px solid var(--border2);
+            background: var(--bg2);
+            color: var(--text);
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            transition: background .15s
+        }
+
+        .action-btn:hover {
+            background: var(--bg3)
+        }
+
+        .action-btn:disabled {
+            opacity: .4;
+            cursor: not-allowed
+        }
+
+        .sel-row {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 1rem;
+            font-size: 13px;
+            color: var(--text2)
+        }
+
+        .sel-row button {
+            font-size: 12px;
+            padding: 4px 10px;
+            border-radius: var(--radius-sm);
+            border: 1px solid var(--border);
+            background: var(--bg2);
+            color: var(--text2);
+            cursor: pointer
+        }
+
+        .sel-row button:hover {
+            background: var(--bg3)
+        }
+
+        /* Grid */
+        #grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+            gap: 14px
+        }
+
+        .zip-card {
+            border-radius: var(--radius);
+            border: 1px solid var(--border);
+            background: var(--bg2);
+            cursor: pointer;
+            transition: border-color .15s, transform .1s;
+            position: relative;
+            overflow: hidden;
+            user-select: none
+        }
+
+        .zip-card:hover {
+            border-color: var(--border2);
+            transform: translateY(-1px)
+        }
+
+        .zip-card.selected {
+            border: 2px solid var(--accent)
+        }
+
+        .zip-card.saved {
+            border-color: var(--green);
+            opacity: .7
+        }
+
+        .card-body {
+            padding: 20px 16px 14px
+        }
+
+        .card-icon {
+            font-size: 36px;
+            color: var(--accent);
+            margin-bottom: 12px;
+            display: block
+        }
+
+        .zip-card.saved .card-icon {
+            color: var(--green)
+        }
+
+        .card-title {
+            font-size: 14px;
+            font-weight: 600;
+            margin-bottom: 2px
+        }
+
+        .card-sub {
+            font-size: 12px;
+            color: var(--text2);
+            margin-bottom: 10px
+        }
+
+        .card-divider {
+            height: 1px;
+            background: var(--border);
+            margin: 10px 0
+        }
+
+        .card-types {
+            display: flex;
+            gap: 10px;
+            font-size: 12px;
+            color: var(--text2);
+            margin-bottom: 8px
+        }
+
+        .card-types span {
+            display: flex;
+            align-items: center;
+            gap: 4px
+        }
+
+        .card-size {
+            font-size: 18px;
+            font-weight: 600;
+            color: var(--text)
+        }
+
+        .card-size-label {
+            font-size: 11px;
+            color: var(--text2);
+            margin-top: 1px
+        }
+
+        .check-circle {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            width: 22px;
+            height: 22px;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, .08);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 12px;
+            color: var(--accent);
+            opacity: 0;
+            transition: opacity .1s;
+            border: 1px solid var(--border2)
+        }
+
+        .zip-card.selected .check-circle,
+        .zip-card:hover .check-circle {
+            opacity: 1
+        }
+
+        .zip-card.selected .check-circle {
+            background: var(--accent);
+            color: #fff;
+            border-color: var(--accent)
+        }
+
+        .saved-badge {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            font-size: 10px;
+            font-weight: 600;
+            padding: 2px 8px;
+            border-radius: 20px;
+            background: rgba(63, 185, 80, .15);
+            color: var(--green);
+            border: 1px solid rgba(63, 185, 80, .3)
+        }
+
+        #empty {
+            text-align: center;
+            padding: 4rem;
+            color: var(--text2);
+            font-size: 14px;
+            display: none
+        }
+
+        /* Download modal */
+        #dl-modal {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, .85);
+            z-index: 999;
+            align-items: center;
+            justify-content: center
+        }
+
+        #dl-modal.open {
+            display: flex
+        }
+
+        #dl-box {
+            background: var(--bg2);
+            border: 1px solid var(--border2);
+            border-radius: var(--radius);
+            padding: 32px 36px;
+            width: 460px;
+            max-width: 90vw
+        }
+
+        #dl-box h3 {
+            font-size: 16px;
+            font-weight: 600;
+            margin-bottom: 6px
+        }
+
+        #dl-batch-label {
+            font-size: 13px;
+            color: var(--text2);
+            margin-bottom: 20px
+        }
+
+        .dl-phase {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 13px;
+            color: var(--text2);
+            margin-bottom: 10px
+        }
+
+        .dl-phase i {
+            font-size: 16px
+        }
+
+        #dl-prog-outer {
+            background: var(--bg3);
+            border-radius: 20px;
+            height: 6px;
+            margin-bottom: 8px;
+            overflow: hidden
+        }
+
+        #dl-prog-inner {
+            height: 6px;
+            border-radius: 20px;
+            background: var(--accent);
+            width: 0%;
+            transition: width .15s
+        }
+
+        #dl-file-name {
+            font-size: 11px;
+            color: var(--text3);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            margin-bottom: 20px
+        }
+
+        #dl-cancel {
+            font-size: 13px;
+            padding: 6px 16px;
+            border-radius: var(--radius-sm);
+            border: 1px solid var(--border2);
+            background: transparent;
+            color: var(--text2);
+            cursor: pointer
+        }
+
+        #dl-cancel:hover {
+            background: var(--bg3)
+        }
+
+        .tooltip {
+            position: relative;
+            display: inline-flex;
+            align-items: center;
+            cursor: help;
+            margin-left: 4px;
+        }
+
+        .tooltip .tooltiptext {
+            visibility: hidden;
+            width: 260px;
+            background-color: var(--bg3);
+            color: var(--text);
+            text-align: center;
+            border-radius: var(--radius-sm);
+            padding: 8px 12px;
+            position: absolute;
+            z-index: 100;
+            bottom: 150%;
+            left: 50%;
+            margin-left: -130px;
+            opacity: 0;
+            transition: opacity 0.2s;
+            border: 1px solid var(--border);
+            font-size: 12px;
+            font-weight: normal;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+            pointer-events: none;
+            line-height: 1.4;
+        }
+
+        .tooltip .tooltiptext::after {
+            content: "";
+            position: absolute;
+            top: 100%;
+            left: 50%;
+            margin-left: -6px;
+            border-width: 6px;
+            border-style: solid;
+            border-color: var(--border) transparent transparent transparent;
+        }
+
+        .tooltip:hover .tooltiptext {
+            visibility: visible;
+            opacity: 1;
+        }
+    </style>
+</head>
+
+<body>
+    <div id="app">
+        <div id="landing">
+            <h1><i class="ti ti-file-zip" aria-hidden="true"></i>iPhone Backup — Batch ZIP Extractor</h1>
+            <p>Scans your backup folder for specified data types, groups them into configurable batches, and lets you
+                download each batch as a ZIP file.</p>
+
+            <div id="options-panel"
+                style="margin-bottom: 2rem; text-align: left; max-width: 500px; margin: 0 auto; background: var(--bg2); padding: 1.5rem; border-radius: var(--radius-sm); border: 1px solid var(--border);">
+                <h3 style="margin-bottom: 12px; font-size: 15px; font-weight: 500;">1. Select Data Types</h3>
+                <div
+                    style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 20px; font-size: 14px; color: var(--text2);">
+                    <label style="cursor:pointer;"><input type="checkbox" id="chk-image" checked> Images</label>
+                    <label style="cursor:pointer;"><input type="checkbox" id="chk-video" checked> Videos</label>
+                    <label style="cursor:pointer;"><input type="checkbox" id="chk-contacts" checked> Contacts</label>
+                    <label style="cursor:pointer;"><input type="checkbox" id="chk-messages" checked> Messages</label>
+                    <label style="cursor:pointer;"><input type="checkbox" id="chk-notes" checked> Notes</label>
+                    <label style="cursor:pointer;"><input type="checkbox" id="chk-callhistory" checked> Call
+                        History</label>
+                </div>
+
+                <h3 style="margin-bottom: 12px; font-size: 15px; font-weight: 500;">2. Batch Configuration</h3>
+                <div style="display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--text2);">
+                    <label for="max-batch-mb">Max batch size (MB):</label>
+                    <input type="number" id="max-batch-mb" value="1200" max="1200"
+                        style="width: 80px; padding: 6px; border-radius: 4px; border: 1px solid var(--border); background: var(--bg); color: var(--text);">
+                    <div class="tooltip">ℹ️
+                        <span class="tooltiptext">The maximum memory a single batch can take. Max items 500. Default and
+                            absolute max is 1.2 GB (1200 MB).</span>
+                    </div>
+                </div>
+            </div>
+
+            <button id="pick-btn" class="action-btn" style="margin: 24px auto 0;"><i class="ti ti-folder-open"
+                    aria-hidden="true"></i>Select backup folder</button>
+            <div id="status"></div>
+            <div id="prog-wrap">
+                <div id="prog-bar"></div>
+            </div>
+            <div id="prog-label"></div>
+        </div>
+
+        <div id="browser">
+            <div class="summary-bar" id="summary-bar">
+            </div>
+
+            <div id="tab-bar">
+                <button class="tab-btn active" id="tab-all" onclick="switchTab('all')">
+                    <i class="ti ti-package" aria-hidden="true"></i>All Batches
+                    <span class="tab-badge" id="tab-all-count">0</span>
+                </button>
+                <button class="tab-btn" id="tab-saved" onclick="switchTab('saved')">
+                    <i class="ti ti-circle-check" aria-hidden="true"></i>Saved
+                    <span class="tab-badge" id="tab-saved-count">0</span>
+                </button>
+            </div>
+
+            <div id="toolbar">
+                <h2 id="tb-title">Batches</h2>
+                <button id="dl-sel" class="action-btn" onclick="downloadSelected()"><i class="ti ti-download"
+                        aria-hidden="true"></i>Download selected</button>
+                <button id="unsave-sel" class="action-btn" onclick="unsaveSelected()" style="display:none"><i
+                        class="ti ti-arrow-back-up" aria-hidden="true"></i>Move to unsaved</button>
+                <button id="rescan-btn" class="action-btn" onclick="rescan()" style="margin-left: auto;"><i
+                        class="ti ti-folder-open" aria-hidden="true"></i>Scan new folder</button>
+            </div>
+            <div class="sel-row">
+                <button onclick="selectAll()">Select all</button>
+                <button onclick="selectNone()">Deselect all</button>
+                <span id="sel-count">0 selected</span>
+            </div>
+            <div id="grid"></div>
+            <div id="empty"><i class="ti ti-package-off" style="font-size:36px;display:block;margin-bottom:10px;"
+                    aria-hidden="true"></i>No batches here.</div>
+        </div>
+    </div>
+
+    <div id="dl-modal" role="dialog" aria-modal="true">
+        <div id="dl-box">
+            <h3 id="dl-title">Preparing ZIP…</h3>
+            <div id="dl-batch-label"></div>
+            <div class="dl-phase"><i class="ti ti-files" aria-hidden="true"></i><span id="dl-phase-text">Reading
+                    files…</span>
+            </div>
+            <div id="dl-prog-outer">
+                <div id="dl-prog-inner"></div>
+            </div>
+            <div id="dl-file-name"></div>
+            <button id="dl-cancel" onclick="abortDownload()"><i class="ti ti-x" aria-hidden="true"></i> Cancel</button>
+        </div>
+    </div>
+
+    <script>
+        let allFiles = [];
+        let batches = [];
+        let selected = new Set();
+        let savedBatches = new Set();
+        let activeTab = 'all';
+        let downloadAborted = false;
+        let allowedTypes = new Set();
+        let manifestMap = {};   // fileID → { relativePath, domain }
+        let manifestLoaded = false;
+        let SQL = null;
+
+        const $ = id => document.getElementById(id);
+
+        // ── Initialize sql.js ────────────────────────────────────────────────────────
+        async function ensureSQL() {
+            if (SQL) return SQL;
+            SQL = await initSqlJs({
+                locateFile: f => `https://cdn.jsdelivr.net/npm/sql.js@1.14.0/dist/${f}`
+            });
+            return SQL;
+        }
+
+        // ── Parse Manifest.db ────────────────────────────────────────────────────────
+        async function parseManifest(dirHandle) {
+            manifestMap = {};
+            manifestLoaded = false;
+            try {
+                const manifestHandle = await dirHandle.getFileHandle('Manifest.db');
+                const manifestFile = await manifestHandle.getFile();
+                const buf = await manifestFile.arrayBuffer();
+                const sqlLib = await ensureSQL();
+                const db = new sqlLib.Database(new Uint8Array(buf));
+                const results = db.exec('SELECT fileID, domain, relativePath FROM Files WHERE relativePath IS NOT NULL AND relativePath != ""');
+                if (results.length > 0) {
+                    const rows = results[0].values;
+                    for (const [fileID, domain, relativePath] of rows) {
+                        manifestMap[fileID] = { relativePath, domain };
+                    }
+                }
+                db.close();
+                manifestLoaded = true;
+                console.log(`Manifest.db loaded: ${Object.keys(manifestMap).length} entries`);
+            } catch (e) {
+                console.warn('Manifest.db not found or unreadable. Files will use hash names.', e.message);
+            }
+        }
+
+        function getOriginalInfo(hashName) {
+            const entry = manifestMap[hashName];
+            if (!entry) return null;
+            const rp = entry.relativePath;
+            const fileName = rp.split('/').pop();
+            // Extract folder path (e.g. "Media/DCIM/100APPLE")
+            const folder = rp.substring(0, rp.lastIndexOf('/')) || '';
+            return { originalName: fileName, folder, relativePath: rp, domain: entry.domain };
+        }
+
+        // ── Signature detection ──────────────────────────────────────────────────────
+        const HASHES = {
+            '31bb7ba8914766d4ba40d6dfb6113c8b614be442': { mediaType: 'contacts', ext: '.sqlitedb' },
+            '3d0d7e5fb2ce288813306e4d4636395e047a3d28': { mediaType: 'messages', ext: '.db' },
+            'ca3bc056d4da0bbf88b5fb3be254f3b7147e639c': { mediaType: 'notes', ext: '.sqlite' },
+            '5a4935c78a5255723f707230a451d79c540d2741': { mediaType: 'call history', ext: '.storedata' }
+        };
+        const IMAGE_EXTS = new Set(['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'tiff', 'tif', 'heic', 'heif']);
+        const VIDEO_EXTS = new Set(['mov', 'mp4', 'm4v', '3gp', 'avi', 'mpg', 'mpeg']);
+
+        function detectByExt(name) {
+            const ext = name.split('.').pop().toLowerCase();
+            if (VIDEO_EXTS.has(ext)) return { mediaType: 'video', ext: '.' + ext };
+            if (IMAGE_EXTS.has(ext)) return { mediaType: 'image', ext: '.' + ext };
+            return null;
+        }
+
+        function detectByMagic(b) {
+            // JPEG
+            if (b[0] === 0xFF && b[1] === 0xD8 && b[2] === 0xFF) return { mediaType: 'image', ext: '.jpg' };
+            // PNG
+            if (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4E && b[3] === 0x47) return { mediaType: 'image', ext: '.png' };
+            // GIF
+            if (b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46) return { mediaType: 'image', ext: '.gif' };
+            // WebP
+            if (b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46 && b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x42 && b[11] === 0x50)
+                return { mediaType: 'image', ext: '.webp' };
+            // BMP
+            if (b[0] === 0x42 && b[1] === 0x4D) return { mediaType: 'image', ext: '.bmp' };
+            // TIFF
+            if ((b[0] === 0x49 && b[1] === 0x49 && b[2] === 0x2A) || (b[0] === 0x4D && b[1] === 0x4D && b[3] === 0x2A))
+                return { mediaType: 'image', ext: '.tiff' };
+            // ftyp box (MOV/MP4/HEIC/M4V/3GP)
+            if (b[4] === 0x66 && b[5] === 0x74 && b[6] === 0x79 && b[7] === 0x70) {
+                const brand = String.fromCharCode(b[8], b[9], b[10], b[11]);
+                if (brand.startsWith('heic') || brand.startsWith('heix') || brand.startsWith('mif1') || brand.startsWith('msf1'))
+                    return { mediaType: 'image', ext: '.heic' };
+                if (brand.startsWith('3gp') || brand.startsWith('3GP')) return { mediaType: 'video', ext: '.3gp' };
+                if (brand.startsWith('M4V')) return { mediaType: 'video', ext: '.m4v' };
+                return { mediaType: 'video', ext: '.mov' }; // mp4/isom/qt/etc
+            }
+            // wide+mdat or moov atom
+            if (b[4] === 0x77 && b[5] === 0x69 && b[6] === 0x64 && b[7] === 0x65) return { mediaType: 'video', ext: '.mov' };
+            if (b[4] === 0x6D && b[5] === 0x6F && b[6] === 0x6F && b[7] === 0x76) return { mediaType: 'video', ext: '.mov' };
+            return null;
+        }
+
+        // ── Scan ─────────────────────────────────────────────────────────────────────
+        $('pick-btn').onclick = async () => {
+            try {
+                $('status').textContent = 'Opening folder…';
+                const dir = await window.showDirectoryPicker({ mode: 'read' });
+                await scan(dir);
+            } catch (e) {
+                $('status').textContent = e.name !== 'AbortError' ? 'Error: ' + e.message : '';
+            }
+        };
+
+        async function scan(dir) {
+            allFiles = []; selected.clear(); savedBatches.clear(); batches = [];
+            allowedTypes.clear();
+            if ($('chk-image').checked) allowedTypes.add('image');
+            if ($('chk-video').checked) allowedTypes.add('video');
+            if ($('chk-contacts').checked) allowedTypes.add('contacts');
+            if ($('chk-messages').checked) allowedTypes.add('messages');
+            if ($('chk-notes').checked) allowedTypes.add('notes');
+            if ($('chk-callhistory').checked) allowedTypes.add('call history');
+
+            $('prog-wrap').style.display = 'block';
+            $('prog-bar').style.width = '0%';
+            $('status').textContent = 'Reading Manifest.db…';
+
+            // Try to parse Manifest.db first for real filenames
+            await parseManifest(dir);
+
+            $('status').textContent = 'Scanning…';
+
+            let scanned = 0;
+            await walk(dir, () => {
+                scanned++;
+                if (scanned % 200 === 0) {
+                    $('prog-label').textContent = `Scanned ${scanned.toLocaleString()} files, found ${allFiles.length.toLocaleString()} media files…`;
+                }
+            });
+
+            $('prog-wrap').style.display = 'none';
+            $('prog-label').textContent = '';
+
+            if (!allFiles.length) {
+                $('status').textContent = 'No media files found. Try selecting the inner backup folder.';
+                return;
+            }
+
+            // sort by size desc, build batches
+            allFiles.sort((a, b) => b.size - a.size);
+            batches = [];
+
+            let MAX_MB = parseInt($('max-batch-mb').value, 10);
+            if (isNaN(MAX_MB) || MAX_MB > 1200) MAX_MB = 1200;
+            const MAX_BATCH_BYTES = MAX_MB * 1024 * 1024;
+            const MAX_ITEMS = 500;
+
+            // Group files by type only
+            const filesByType = {};
+            for (const f of allFiles) {
+                if (!filesByType[f.mediaType]) filesByType[f.mediaType] = [];
+                filesByType[f.mediaType].push(f);
+            }
+
+            for (const type in filesByType) {
+                const groupFiles = filesByType[type];
+                let currentBatch = [];
+                let currentSize = 0;
+
+                for (const f of groupFiles) {
+                    if (currentBatch.length > 0 && (currentBatch.length >= MAX_ITEMS || currentSize + f.size > MAX_BATCH_BYTES)) {
+                        batches.push({
+                            idx: batches.length,
+                            type: type,
+                            files: currentBatch,
+                            totalSize: currentSize
+                        });
+                        currentBatch = [];
+                        currentSize = 0;
+                    }
+                    currentBatch.push(f);
+                    currentSize += f.size;
+                }
+                if (currentBatch.length > 0) {
+                    batches.push({
+                        idx: batches.length,
+                        type: type,
+                        files: currentBatch,
+                        totalSize: currentSize
+                    });
+                }
+            }
+
+            const totalBytes = allFiles.reduce((s, f) => s + f.size, 0);
+            const sBar = $('summary-bar');
+            sBar.innerHTML = `
+        <div class="stat-card"><div class="stat-label">Total files</div><div class="stat-val">${allFiles.length.toLocaleString()}</div></div>
+        <div class="stat-card"><div class="stat-label">Total size</div><div class="stat-val">${fmtSize(totalBytes)}</div></div>
+        <div class="stat-card"><div class="stat-label">ZIP batches</div><div class="stat-val">${batches.length}</div></div>
+      `;
+            if (manifestLoaded) {
+                sBar.innerHTML += `<div class="stat-card"><div class="stat-label">Manifest</div><div class="stat-val" style="color:var(--green);font-size:14px">✓ Loaded</div></div>`;
+            }
+            for (const type of ['image', 'video', 'contacts', 'messages', 'notes', 'call history']) {
+                const count = allFiles.filter(f => f.mediaType === type).length;
+                if (count > 0) {
+                    const capType = type.charAt(0).toUpperCase() + type.slice(1);
+                    sBar.innerHTML += `<div class="stat-card"><div class="stat-label">${capType}</div><div class="stat-val">${count.toLocaleString()}</div></div>`;
+                }
+            }
+            $('status').textContent = '';
+            $('landing').style.display = 'none';
+            $('browser').style.display = 'block';
+            renderGrid();
+        }
+
+        async function walk(dirHandle, onFile) {
+            for await (const entry of dirHandle.values()) {
+                if (entry.kind === 'directory') {
+                    await walk(entry, onFile);
+                } else {
+                    onFile && onFile();
+                    try {
+                        const file = await entry.getFile();
+                        if (file.size < 10000) continue;
+
+                        let detected = null;
+                        if (HASHES[entry.name]) {
+                            detected = HASHES[entry.name];
+                        } else if (allowedTypes.has('image') || allowedTypes.has('video')) {
+                            // Try Manifest.db lookup first for type detection via path
+                            const origInfo = getOriginalInfo(entry.name);
+                            if (origInfo) {
+                                const origExt = origInfo.originalName.split('.').pop().toLowerCase();
+                                if (IMAGE_EXTS.has(origExt)) detected = { mediaType: 'image', ext: '.' + origExt };
+                                else if (VIDEO_EXTS.has(origExt)) detected = { mediaType: 'video', ext: '.' + origExt };
+                            }
+                            if (!detected) {
+                                detected = detectByExt(entry.name);
+                            }
+                            if (!detected) {
+                                const buf = await file.slice(0, 16).arrayBuffer();
+                                detected = detectByMagic(new Uint8Array(buf));
+                            }
+                        }
+
+                        if (detected && allowedTypes.has(detected.mediaType)) {
+                            // Look up real name from Manifest.db
+                            const origInfo = getOriginalInfo(entry.name);
+                            const realName = origInfo ? origInfo.originalName : null;
+
+                            allFiles.push({
+                                handle: entry,
+                                name: entry.name,
+                                realName: realName,
+                                mediaType: detected.mediaType,
+                                saveExt: detected.ext,
+                                size: file.size,
+                            });
+                        }
+                    } catch (e) { }
+                }
+            }
+        }
+
+        // ── Grid ─────────────────────────────────────────────────────────────────────
+        function renderGrid() {
+            const grid = $('grid');
+            grid.innerHTML = '';
+            const pool = activeTab === 'saved'
+                ? batches.filter(b => savedBatches.has(b.idx))
+                : batches.filter(b => !savedBatches.has(b.idx));
+
+            $('tab-all-count').textContent = batches.filter(b => !savedBatches.has(b.idx)).length;
+            $('tab-saved-count').textContent = savedBatches.size;
+
+            if (!pool.length) { $('empty').style.display = 'block'; return; }
+            $('empty').style.display = 'none';
+
+            pool.forEach(batch => {
+                const isSaved = savedBatches.has(batch.idx);
+                const isSel = selected.has(batch.idx);
+                const card = document.createElement('div');
+                card.className = 'zip-card' + (isSel ? ' selected' : '') + (isSaved ? ' saved' : '');
+
+                const capType = batch.type.charAt(0).toUpperCase() + batch.type.slice(1);
+
+                card.innerHTML = `
+      ${isSaved ? '<span class="saved-badge"><i class="ti ti-check"></i> Saved</span>' : ''}
+      <div class="check-circle"><i class="ti ti-check"></i></div>
+      <div class="card-body">
+        <i class="ti ti-file-zip card-icon" aria-hidden="true"></i>
+        <div class="card-title">${capType} Batch ${String(batch.idx + 1).padStart(String(batches.length).length, '0')}</div>
+        <div class="card-sub">of ${batches.length} &nbsp;·&nbsp; ${batch.files.length.toLocaleString()} files</div>
+        <div class="card-divider"></div>
+        <div class="card-types">
+          <span>${capType} data</span>
+        </div>
+        <div class="card-size">${fmtSize(batch.totalSize)}</div>
+        <div class="card-size-label">uncompressed content</div>
+      </div>`;
+                card.onclick = () => {
+                    if (selected.has(batch.idx)) selected.delete(batch.idx);
+                    else selected.add(batch.idx);
+                    updateSelCount();
+                    renderGrid();
+                };
+                grid.appendChild(card);
+            });
+            updateSelCount();
+        }
+
+        function switchTab(tab) {
+            activeTab = tab;
+            $('tab-all').classList.toggle('active', tab === 'all');
+            $('tab-saved').classList.toggle('active', tab === 'saved');
+            $('dl-sel').style.display = tab === 'all' ? 'inline-flex' : 'none';
+            $('unsave-sel').style.display = tab === 'saved' ? 'inline-flex' : 'none';
+            selected.clear();
+            renderGrid();
+        }
+
+        function unsaveSelected() {
+            if (!selected.size) { alert('Select at least one batch first.'); return; }
+            for (const idx of selected) savedBatches.delete(idx);
+            selected.clear();
+            renderGrid();
+        }
+
+        function rescan() {
+            $('browser').style.display = 'none';
+            $('landing').style.display = 'block';
+            allFiles = [];
+            batches = [];
+            selected.clear();
+            savedBatches.clear();
+            $('status').textContent = '';
+            $('prog-wrap').style.display = 'none';
+            $('prog-label').textContent = '';
+        }
+
+        function selectAll() {
+            const pool = activeTab === 'saved' ? batches.filter(b => savedBatches.has(b.idx)) : batches.filter(b => !savedBatches.has(b.idx));
+            pool.forEach(b => selected.add(b.idx));
+            updateSelCount(); renderGrid();
+        }
+        function selectNone() { selected.clear(); updateSelCount(); renderGrid(); }
+        function updateSelCount() { $('sel-count').textContent = `${selected.size} selected`; }
+
+        // ── Download ──────────────────────────────────────────────────────────────────
+        async function downloadSelected() {
+            if (!selected.size) { alert('Select at least one batch first.'); return; }
+            const queue = [...selected].sort((a, b) => a - b).map(i => batches[i]);
+            selected.clear();
+            $('dl-modal').classList.add('open');
+            downloadAborted = false;
+
+            for (let qi = 0; qi < queue.length; qi++) {
+                if (downloadAborted) break;
+                const batch = queue[qi];
+                const capType = batch.type.charAt(0).toUpperCase() + batch.type.slice(1);
+                const batchName = `${capType}_Batch_${String(batch.idx + 1).padStart(String(batches.length).length, '0')}.zip`;
+                $('dl-title').textContent = `Downloading ${qi + 1} of ${queue.length}`;
+                $('dl-batch-label').textContent = `${batchName} · ${batch.files.length} files · ${fmtSize(batch.totalSize)}`;
+
+                const ok = await buildAndDownload(batch, batchName);
+                if (ok) {
+                    savedBatches.add(batch.idx);
+                }
+            }
+
+            $('dl-modal').classList.remove('open');
+            renderGrid();
+        }
+
+        async function buildAndDownload(batch, zipName) {
+            const zip = new JSZip();
+            const total = batch.files.length;
+
+            // Phase 1 – read & add files
+            $('dl-phase-text').textContent = 'Reading files…';
+            for (let i = 0; i < total; i++) {
+                if (downloadAborted) return false;
+                const item = batch.files[i];
+                setDlProg(Math.round((i / total) * 50));
+                $('dl-file-name').textContent = item.realName || item.name;
+                try {
+                    const file = await item.handle.getFile();
+                    // Use real filename if available, otherwise fall back to hash name
+                    let safeName;
+                    if (item.realName) {
+                        safeName = item.realName;
+                    } else {
+                        safeName = item.name.includes('.') ? item.name : item.name + item.saveExt;
+                    }
+                    // Place file using real name (flat, no folder structure)
+                    const zipPath = safeName;
+                    zip.file(zipPath, file, { compression: 'STORE' });
+                } catch (e) { }
+                if (i % 100 === 0) await tick();
+            }
+            if (downloadAborted) return false;
+
+            // Phase 2 – generate
+            $('dl-phase-text').textContent = 'Building ZIP…';
+            $('dl-file-name').textContent = 'This may take a while for large batches…';
+            let lastPct = 0;
+            const blob = await zip.generateAsync({ type: 'blob', compression: 'STORE' }, meta => {
+                const pct = 50 + Math.round(meta.percent / 2);
+                if (pct !== lastPct) { lastPct = pct; setDlProg(pct); }
+            });
+            if (downloadAborted) return false;
+
+            setDlProg(100);
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url; a.download = zipName; a.click();
+            setTimeout(() => URL.revokeObjectURL(url), 10000);
+            return true;
+        }
+
+        function setDlProg(pct) { $('dl-prog-inner').style.width = pct + '%'; }
+        function abortDownload() { downloadAborted = true; $('dl-modal').classList.remove('open'); renderGrid(); }
+        function tick() { return new Promise(r => setTimeout(r, 0)); }
+
+        // ── Utils ─────────────────────────────────────────────────────────────────────
+        function fmtSize(bytes) {
+            if (bytes >= 1024 ** 3) return (bytes / 1024 ** 3).toFixed(2) + ' GB';
+            if (bytes >= 1024 ** 2) return (bytes / 1024 ** 2).toFixed(1) + ' MB';
+            return Math.round(bytes / 1024) + ' KB';
+        }
+    </script>
+</body>
+
+</html>

@@ -1,0 +1,682 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1.0" />
+  <title>SQLite → CSV Converter</title>
+  <meta name="description" content="Convert any SQLite database file to CSV — 100% local, no uploads." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.31.0/dist/tabler-icons.min.css" />
+  <script src="https://cdn.jsdelivr.net/npm/sql.js@1.14.0/dist/sql-wasm.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0 }
+
+    :root {
+      --bg: #0d0d0d;
+      --bg2: #161616;
+      --bg3: #1e1e1e;
+      --bg4: #252525;
+      --border: #2a2a2a;
+      --border2: #333;
+      --text: #f0f0f0;
+      --text2: #888;
+      --text3: #555;
+      --accent: #378ADD;
+      --accent-dim: rgba(55,138,221,.15);
+      --green: #3fb950;
+      --green-dim: rgba(63,185,80,.12);
+      --radius: 12px;
+      --radius-sm: 8px;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Inter', sans-serif;
+      min-height: 100vh;
+    }
+
+    #app {
+      max-width: 1100px;
+      margin: 0 auto;
+      padding: 2rem 1.5rem;
+    }
+
+    /* ── Landing ── */
+    #landing {
+      text-align: center;
+      padding: 5rem 1rem 3rem;
+    }
+
+    #landing h1 {
+      font-size: 26px;
+      font-weight: 600;
+      margin-bottom: 10px;
+      letter-spacing: -.3px;
+    }
+
+    #landing h1 i {
+      vertical-align: -4px;
+      margin-right: 8px;
+      color: var(--accent);
+    }
+
+    #landing p {
+      font-size: 14px;
+      color: var(--text2);
+      line-height: 1.7;
+      max-width: 460px;
+      margin: 0 auto 2.5rem;
+    }
+
+    .drop-zone {
+      border: 2px dashed var(--border2);
+      border-radius: var(--radius);
+      padding: 3rem 2rem;
+      max-width: 460px;
+      margin: 0 auto;
+      cursor: pointer;
+      transition: border-color .2s, background .2s;
+      background: var(--bg2);
+    }
+
+    .drop-zone:hover,
+    .drop-zone.drag-over {
+      border-color: var(--accent);
+      background: var(--accent-dim);
+    }
+
+    .drop-zone i {
+      font-size: 40px;
+      color: var(--text3);
+      display: block;
+      margin-bottom: 12px;
+      transition: color .2s;
+    }
+
+    .drop-zone:hover i,
+    .drop-zone.drag-over i {
+      color: var(--accent);
+    }
+
+    .drop-zone p {
+      font-size: 14px;
+      color: var(--text2);
+      margin: 0;
+    }
+
+    .drop-zone p strong {
+      color: var(--accent);
+    }
+
+    #file-input { display: none }
+
+    #status-msg {
+      font-size: 13px;
+      color: var(--text2);
+      margin-top: 1.2rem;
+      min-height: 20px;
+    }
+
+    /* ── Browser ── */
+    #browser { display: none }
+
+    /* Header bar */
+    .top-bar {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 1.5rem;
+      flex-wrap: wrap;
+    }
+
+    .top-bar h2 {
+      font-size: 16px;
+      font-weight: 600;
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .top-bar h2 span {
+      font-weight: 400;
+      color: var(--text2);
+      font-size: 13px;
+      margin-left: 8px;
+    }
+
+    .btn {
+      font-size: 13px;
+      padding: 7px 16px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border2);
+      background: var(--bg2);
+      color: var(--text);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: background .15s;
+      white-space: nowrap;
+    }
+
+    .btn:hover { background: var(--bg3) }
+    .btn:disabled { opacity: .4; cursor: not-allowed }
+
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+
+    .btn-primary:hover { background: #2f79cc }
+
+    /* Layout */
+    .layout {
+      display: grid;
+      grid-template-columns: 220px 1fr;
+      gap: 16px;
+      align-items: start;
+    }
+
+    /* Sidebar – table list */
+    .sidebar {
+      background: var(--bg2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+    }
+
+    .sidebar-header {
+      padding: 10px 14px;
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: .5px;
+      color: var(--text2);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .table-list { list-style: none }
+
+    .table-item {
+      padding: 9px 14px;
+      font-size: 13px;
+      cursor: pointer;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      transition: background .1s;
+    }
+
+    .table-item:last-child { border-bottom: none }
+
+    .table-item:hover { background: var(--bg3) }
+
+    .table-item.active {
+      background: var(--accent-dim);
+      color: var(--accent);
+    }
+
+    .table-item .row-count {
+      font-size: 11px;
+      color: var(--text3);
+      flex-shrink: 0;
+    }
+
+    .table-item.active .row-count { color: var(--accent); opacity: .7 }
+
+    /* Main panel */
+    .main-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .panel-header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .panel-header h3 {
+      font-size: 14px;
+      font-weight: 600;
+      flex: 1;
+      min-width: 0;
+    }
+
+    .meta-pill {
+      font-size: 11px;
+      padding: 3px 10px;
+      border-radius: 20px;
+      background: var(--bg3);
+      color: var(--text2);
+      border: 1px solid var(--border);
+    }
+
+    /* Table preview */
+    .table-wrap {
+      overflow: auto;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      max-height: 500px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+    }
+
+    thead {
+      position: sticky;
+      top: 0;
+      z-index: 1;
+    }
+
+    th {
+      background: var(--bg3);
+      padding: 9px 12px;
+      text-align: left;
+      font-weight: 500;
+      color: var(--text2);
+      border-bottom: 1px solid var(--border2);
+      white-space: nowrap;
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: .3px;
+    }
+
+    td {
+      padding: 8px 12px;
+      border-bottom: 1px solid var(--border);
+      color: var(--text);
+      max-width: 260px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    tr:last-child td { border-bottom: none }
+
+    tr:hover td { background: var(--bg3) }
+
+    .null-cell { color: var(--text3); font-style: italic }
+
+    /* Empty / placeholder */
+    .placeholder {
+      padding: 4rem;
+      text-align: center;
+      color: var(--text2);
+      font-size: 14px;
+      background: var(--bg2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+    }
+
+    .placeholder i {
+      font-size: 36px;
+      display: block;
+      margin-bottom: 10px;
+      color: var(--text3);
+    }
+
+    /* Export all bar */
+    .export-all-bar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 14px;
+      background: var(--green-dim);
+      border: 1px solid rgba(63,185,80,.25);
+      border-radius: var(--radius-sm);
+      font-size: 13px;
+      color: var(--text2);
+      flex-wrap: wrap;
+    }
+
+    .export-all-bar i { color: var(--green); font-size: 16px }
+
+    /* Toast */
+    #toast {
+      position: fixed;
+      bottom: 24px;
+      right: 24px;
+      background: var(--bg3);
+      border: 1px solid var(--border2);
+      border-radius: var(--radius-sm);
+      padding: 10px 16px;
+      font-size: 13px;
+      box-shadow: 0 8px 24px rgba(0,0,0,.5);
+      display: none;
+      align-items: center;
+      gap: 8px;
+      z-index: 999;
+      animation: slideIn .2s ease;
+    }
+
+    #toast.show { display: flex }
+    #toast i { color: var(--green) }
+
+    @keyframes slideIn {
+      from { transform: translateY(12px); opacity: 0 }
+      to   { transform: translateY(0);    opacity: 1 }
+    }
+
+    @media (max-width: 640px) {
+      .layout { grid-template-columns: 1fr }
+    }
+  </style>
+</head>
+
+<body>
+  <div id="app">
+
+    <!-- Landing -->
+    <div id="landing">
+      <h1><i class="ti ti-database" aria-hidden="true"></i>SQLite → CSV Converter</h1>
+      <p>Open any SQLite database file locally. Browse tables, preview rows, and export any table as a CSV file. Nothing leaves your browser.</p>
+
+      <div class="drop-zone" id="drop-zone">
+        <i class="ti ti-file-database" aria-hidden="true"></i>
+        <p>Drop a <strong>.db / .sqlite / .sqlitedb</strong> file here<br>or <strong>click to browse</strong></p>
+      </div>
+      <input type="file" id="file-input" accept=".db,.sqlite,.sqlite3,.sqlitedb,.storedata,.sdb">
+      <div id="status-msg"></div>
+    </div>
+
+    <!-- Browser -->
+    <div id="browser">
+      <div class="top-bar">
+        <h2 id="db-name">database.db <span id="db-meta"></span></h2>
+        <button class="btn" id="export-all-btn" onclick="exportAllTables()">
+          <i class="ti ti-download" aria-hidden="true"></i>Export all tables
+        </button>
+        <button class="btn" onclick="reset()">
+          <i class="ti ti-folder-open" aria-hidden="true"></i>Open another file
+        </button>
+      </div>
+
+      <div class="layout">
+        <!-- Sidebar -->
+        <div class="sidebar">
+          <div class="sidebar-header">
+            Tables
+            <span id="table-count" style="font-size:11px;color:var(--text3)"></span>
+          </div>
+          <ul class="table-list" id="table-list"></ul>
+        </div>
+
+        <!-- Main panel -->
+        <div class="main-panel" id="main-panel">
+          <div class="placeholder">
+            <i class="ti ti-table-off" aria-hidden="true"></i>
+            Select a table from the sidebar to preview its data.
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <div id="toast"><i class="ti ti-circle-check"></i><span id="toast-msg"></span></div>
+
+  <script>
+    const $ = id => document.getElementById(id);
+
+    let db = null;
+    let tables = [];
+    let activeTable = null;
+    const PREVIEW_LIMIT = 200;
+
+    // ── sql.js init ───────────────────────────────────────────────────────────────
+    let SQL = null;
+    async function ensureSQL() {
+      if (SQL) return SQL;
+      SQL = await initSqlJs({
+        locateFile: f => `https://cdn.jsdelivr.net/npm/sql.js@1.14.0/dist/${f}`
+      });
+      return SQL;
+    }
+
+    // ── File picking ──────────────────────────────────────────────────────────────
+    const dropZone = $('drop-zone');
+    const fileInput = $('file-input');
+
+    dropZone.addEventListener('click', () => fileInput.click());
+
+    dropZone.addEventListener('dragover', e => {
+      e.preventDefault();
+      dropZone.classList.add('drag-over');
+    });
+
+    dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+
+    dropZone.addEventListener('drop', e => {
+      e.preventDefault();
+      dropZone.classList.remove('drag-over');
+      const file = e.dataTransfer.files[0];
+      if (file) openFile(file);
+    });
+
+    fileInput.addEventListener('change', () => {
+      if (fileInput.files[0]) openFile(fileInput.files[0]);
+    });
+
+    // ── Open & parse ──────────────────────────────────────────────────────────────
+    async function openFile(file) {
+      $('status-msg').textContent = 'Loading…';
+      try {
+        const sqlLib = await ensureSQL();
+        const buf = await file.arrayBuffer();
+        if (db) db.close();
+        db = new sqlLib.Database(new Uint8Array(buf));
+
+        // Get all tables
+        const res = db.exec(`SELECT name FROM sqlite_master WHERE type='table' ORDER BY name`);
+        tables = res.length ? res[0].values.map(r => r[0]) : [];
+
+        if (!tables.length) {
+          $('status-msg').textContent = 'No tables found in this database.';
+          return;
+        }
+
+        $('status-msg').textContent = '';
+        $('db-name').innerHTML = `${escHtml(file.name)} <span>${formatBytes(file.size)}</span>`;
+        $('table-count').textContent = tables.length;
+
+        buildSidebar();
+        $('landing').style.display = 'none';
+        $('browser').style.display = 'block';
+        selectTable(tables[0]);
+      } catch (e) {
+        $('status-msg').textContent = 'Error: ' + e.message;
+      }
+    }
+
+    // ── Sidebar ───────────────────────────────────────────────────────────────────
+    function buildSidebar() {
+      const list = $('table-list');
+      list.innerHTML = '';
+      tables.forEach(name => {
+        let rowCount = '?';
+        try {
+          const r = db.exec(`SELECT COUNT(*) FROM "${name}"`);
+          rowCount = r[0].values[0][0].toLocaleString();
+        } catch (_) {}
+
+        const li = document.createElement('li');
+        li.className = 'table-item';
+        li.dataset.name = name;
+        li.innerHTML = `<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escHtml(name)}</span><span class="row-count">${rowCount}</span>`;
+        li.onclick = () => selectTable(name);
+        list.appendChild(li);
+      });
+    }
+
+    // ── Table preview ─────────────────────────────────────────────────────────────
+    function selectTable(name) {
+      activeTable = name;
+
+      // Update sidebar active state
+      document.querySelectorAll('.table-item').forEach(el => {
+        el.classList.toggle('active', el.dataset.name === name);
+      });
+
+      const panel = $('main-panel');
+
+      try {
+        const res = db.exec(`SELECT * FROM "${name}" LIMIT ${PREVIEW_LIMIT}`);
+        const countRes = db.exec(`SELECT COUNT(*) FROM "${name}"`);
+        const totalRows = countRes[0].values[0][0];
+
+        if (!res.length || !res[0].columns.length) {
+          panel.innerHTML = `<div class="placeholder"><i class="ti ti-table-off"></i>Table "${escHtml(name)}" is empty.</div>`;
+          return;
+        }
+
+        const { columns, values } = res[0];
+        const showing = Math.min(values.length, PREVIEW_LIMIT);
+        const truncated = totalRows > PREVIEW_LIMIT;
+
+        // Build header
+        let html = `
+          <div class="panel-header">
+            <h3>${escHtml(name)}</h3>
+            <span class="meta-pill">${totalRows.toLocaleString()} rows</span>
+            <span class="meta-pill">${columns.length} columns</span>
+            <button class="btn btn-primary" onclick="exportTable('${escAttr(name)}')">
+              <i class="ti ti-download" aria-hidden="true"></i>Export CSV
+            </button>
+          </div>`;
+
+        if (truncated) {
+          html += `<div style="font-size:12px;color:var(--text2);padding:6px 2px">
+            Showing first ${PREVIEW_LIMIT.toLocaleString()} of ${totalRows.toLocaleString()} rows. Full dataset exported to CSV.
+          </div>`;
+        }
+
+        // Build table
+        html += `<div class="table-wrap"><table><thead><tr>`;
+        columns.forEach(col => { html += `<th>${escHtml(col)}</th>`; });
+        html += `</tr></thead><tbody>`;
+
+        values.forEach(row => {
+          html += '<tr>';
+          row.forEach(cell => {
+            if (cell === null || cell === undefined) {
+              html += `<td class="null-cell">NULL</td>`;
+            } else {
+              html += `<td title="${escAttr(String(cell))}">${escHtml(String(cell))}</td>`;
+            }
+          });
+          html += '</tr>';
+        });
+
+        html += `</tbody></table></div>`;
+        panel.innerHTML = html;
+      } catch (e) {
+        panel.innerHTML = `<div class="placeholder"><i class="ti ti-alert-triangle"></i>Error reading table: ${escHtml(e.message)}</div>`;
+      }
+    }
+
+    // ── Export ────────────────────────────────────────────────────────────────────
+    function exportTable(name) {
+      try {
+        const res = db.exec(`SELECT * FROM "${name}"`);
+        if (!res.length) { showToast('Table is empty.'); return; }
+
+        const { columns, values } = res[0];
+        const csv = buildCSV(columns, values);
+        triggerDownload(csv, `${name}.csv`, 'text/csv');
+        showToast(`Exported ${name}.csv`);
+      } catch (e) {
+        alert('Export error: ' + e.message);
+      }
+    }
+
+    function exportAllTables() {
+      let exported = 0;
+      tables.forEach(name => {
+        try {
+          const res = db.exec(`SELECT * FROM "${name}"`);
+          if (!res.length) return;
+          const { columns, values } = res[0];
+          const csv = buildCSV(columns, values);
+          triggerDownload(csv, `${name}.csv`, 'text/csv');
+          exported++;
+        } catch (_) {}
+      });
+      showToast(`Exported ${exported} CSV file${exported !== 1 ? 's' : ''}`);
+    }
+
+    function buildCSV(columns, values) {
+      const escape = v => {
+        if (v === null || v === undefined) return '';
+        const s = String(v);
+        if (s.includes(',') || s.includes('"') || s.includes('\n') || s.includes('\r')) {
+          return '"' + s.replace(/"/g, '""') + '"';
+        }
+        return s;
+      };
+      const rows = [columns.map(escape).join(',')];
+      values.forEach(row => rows.push(row.map(escape).join(',')));
+      return rows.join('\r\n');
+    }
+
+    function triggerDownload(content, filename, mimeType) {
+      const blob = new Blob([content], { type: mimeType });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+    }
+
+    // ── Reset ─────────────────────────────────────────────────────────────────────
+    function reset() {
+      if (db) { db.close(); db = null; }
+      tables = [];
+      activeTable = null;
+      fileInput.value = '';
+      $('browser').style.display = 'none';
+      $('landing').style.display = 'block';
+      $('status-msg').textContent = '';
+    }
+
+    // ── Toast ─────────────────────────────────────────────────────────────────────
+    let toastTimer;
+    function showToast(msg) {
+      $('toast-msg').textContent = msg;
+      const t = $('toast');
+      t.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => t.classList.remove('show'), 2800);
+    }
+
+    // ── Utils ─────────────────────────────────────────────────────────────────────
+    function escHtml(str) {
+      return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    }
+    function escAttr(str) {
+      return str.replace(/"/g, '&quot;');
+    }
+    function formatBytes(b) {
+      if (b >= 1024 ** 2) return (b / 1024 ** 2).toFixed(1) + ' MB';
+      return Math.round(b / 1024) + ' KB';
+    }
+  </script>
+</body>
+
+</html>

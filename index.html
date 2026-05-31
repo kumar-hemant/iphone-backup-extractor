@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1.0" />
+  <title>iPhone Backup — Batch ZIP Extractor</title>
+  <meta name="description"
+    content="Extract photos and videos from iPhone backups and download them as ZIP files. 100% local." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.31.0/dist/tabler-icons.min.css" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/sql.js@1.14.0/dist/sql-wasm.js"></script>
+    <link rel="stylesheet" href="styles.css">
+
+</head>
+
+<body>
+  <div id="app">
+    <button id="theme-btn" onclick="toggleTheme()" class="action-btn" style="position: absolute; top: 20px; right: 20px; border-radius: 50%; padding: 8px; width: 40px; height: 40px; display: flex; justify-content: center; align-items: center;" aria-label="Toggle Theme">
+      <i class="ti ti-sun-moon" style="font-size: 20px;"></i>
+    </button>
+    <div id="landing">
+      <h1><i class="ti ti-file-zip" aria-hidden="true"></i>iPhone Backup — Batch ZIP Extractor</h1>
+      <p>Welcome! This tool securely scans your local unencrypted iPhone backup folder to extract photos, videos, contacts, messages, and more. It runs 100% locally in your browser—no data is uploaded anywhere. Select your backup folder (the one containing <code>Manifest.db</code>) to get started.</p>
+
+      <div id="options-panel"
+        style="margin-bottom: 2rem; text-align: left; max-width: 500px; margin: 0 auto; background: var(--bg2); padding: 1.5rem; border-radius: var(--radius-sm); border: 1px solid var(--border);">
+        <h3 style="margin-bottom: 12px; font-size: 15px; font-weight: 500;">1. Select Data Types</h3>
+        <div
+          style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 20px; font-size: 14px; color: var(--text2);">
+          <label style="cursor:pointer;"><input type="checkbox" id="chk-image" checked> Images</label>
+          <label style="cursor:pointer;"><input type="checkbox" id="chk-video" checked> Videos</label>
+          <label style="cursor:pointer;"><input type="checkbox" id="chk-contacts"> Contacts</label>
+          <label style="cursor:pointer;"><input type="checkbox" id="chk-messages"> Messages</label>
+          <label style="cursor:pointer;"><input type="checkbox" id="chk-notes"> Notes</label>
+          <label style="cursor:pointer;"><input type="checkbox" id="chk-callhistory"> Call History</label>
+        </div>
+
+        <h3 style="margin-bottom: 12px; font-size: 15px; font-weight: 500;">2. Batch Configuration</h3>
+        <div style="display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--text2);">
+          <label for="max-batch-mb">Max batch size (MB):</label>
+          <input type="number" id="max-batch-mb" value="1200" max="1200"
+            style="width: 80px; padding: 6px; border-radius: 4px; border: 1px solid var(--border); background: var(--bg); color: var(--text);">
+          <div class="tooltip">ℹ️
+            <span class="tooltiptext">The maximum memory a single batch can take. Max items 10000. Default and absolute
+              max is 1.2 GB (1200 MB).</span>
+          </div>
+        </div>
+      </div>
+
+      <div style="margin-top: 24px;">
+        <button id="pick-btn" class="action-btn" style="margin: 0 auto;">
+          <i class="ti ti-folder-open" aria-hidden="true"></i>Select Backup Folder (Contains Manifest.db)
+        </button>
+        <div style="font-size: 12px; color: var(--text2); margin-top: 10px;">
+          Note: Please select the root of your iPhone backup (e.g., <code>00008101-000...</code>).
+        </div>
+      </div>
+      <div id="status"></div>
+      <div id="prog-wrap">
+        <div id="prog-bar"></div>
+      </div>
+      <div id="prog-label"></div>
+    </div>
+
+    <div id="browser">
+      <div class="summary-bar" id="summary-bar">
+      </div>
+
+      <div id="tab-bar">
+        <button class="tab-btn active" id="tab-all" onclick="switchTab('all')">
+          <i class="ti ti-package" aria-hidden="true"></i>All Batches
+          <span class="tab-badge" id="tab-all-count">0</span>
+        </button>
+        <button class="tab-btn" id="tab-saved" onclick="switchTab('saved')">
+          <i class="ti ti-circle-check" aria-hidden="true"></i>Saved
+          <span class="tab-badge" id="tab-saved-count">0</span>
+        </button>
+      </div>
+
+      <div id="toolbar">
+        <h2 id="tb-title">Batches</h2>
+        <button id="dl-sel" class="action-btn" onclick="downloadSelected()"><i class="ti ti-download"
+            aria-hidden="true"></i>Download selected</button>
+        <button id="unsave-sel" class="action-btn" onclick="unsaveSelected()" style="display:none"><i
+            class="ti ti-arrow-back-up" aria-hidden="true"></i>Move to unsaved</button>
+        <button id="rescan-btn" class="action-btn" onclick="rescan()" style="margin-left: auto;"><i
+            class="ti ti-folder-open" aria-hidden="true"></i>Scan new folder</button>
+      </div>
+      <div class="sel-row">
+        <button onclick="selectAll()">Select all</button>
+        <button onclick="selectNone()">Deselect all</button>
+        <span id="sel-count">0 selected</span>
+      </div>
+      <div id="grid"></div>
+      <div id="empty"><i class="ti ti-package-off" style="font-size:36px;display:block;margin-bottom:10px;"
+          aria-hidden="true"></i>No batches here.</div>
+    </div>
+  </div>
+
+  <div id="dl-modal" role="dialog" aria-modal="true">
+    <div id="dl-box">
+      <h3 id="dl-title">Preparing ZIP…</h3>
+      <div id="dl-batch-label"></div>
+      <div class="dl-phase"><i class="ti ti-files" aria-hidden="true"></i><span id="dl-phase-text">Reading files…</span>
+      </div>
+      <div id="dl-prog-outer">
+        <div id="dl-prog-inner"></div>
+      </div>
+      <div id="dl-file-name"></div>
+      <button id="dl-cancel" onclick="abortDownload()"><i class="ti ti-x" aria-hidden="true"></i> Cancel</button>
+    </div>
+  </div>
+
+    <script src="script.js"></script>
+
+</body>
+
+</html>
